@@ -1,0 +1,12 @@
+#!/bin/bash
+# fly — toggle the server-side noclip (needs sv_cheats)
+state=$(cat /tmp/.cof_fly 2>/dev/null || echo 0)
+if [ "$state" = "1" ]; then
+  echo 0 > /tmp/.cof_fly
+  printf 'zm_fly 0\n' > /tmp/xash_cmd
+  echo "flight OFF"
+else
+  echo 1 > /tmp/.cof_fly
+  printf 'zm_fly 1\n' > /tmp/xash_cmd
+  echo "flight ON"
+fi

@@ -1,0 +1,216 @@
+diff --git a/cl_dll/difficulty.cpp b/cl_dll/difficulty.cpp
+index 436e321..6637424 100644
+--- a/cl_dll/difficulty.cpp
++++ b/cl_dll/difficulty.cpp
+@@ -42,6 +42,8 @@ CDifficulty::CDifficulty() : Panel( 0, 0, ScreenWidth, ScreenHeight )
+ 	m_CommentaryButton.SetCheckboxLeft( true );
+ 	m_CommentaryButton.SetChecked( gEngfuncs.pfnGetCvarFloat( "dev_commentary" ) != 0 );
+ 	m_CommentaryButton.SetHandler( this );
++	m_CommentaryButton.SetFont( pSchemes->getFont( pSchemes->getSchemeHandle( "Default Text" )));
++
+ 	m_CommentaryButton.getSize( wide, tall );
+ 	m_CommentaryButton.setPos( ScreenWidth / 2 - wide / 2, y + 490 );
+ 
+diff --git a/cl_dll/gamemenu.cpp b/cl_dll/gamemenu.cpp
+index 8600f8d..526b085 100644
+--- a/cl_dll/gamemenu.cpp
++++ b/cl_dll/gamemenu.cpp
+@@ -221,6 +221,7 @@ CGameMenu::CGameMenu() : Panel( 0, 0, ScreenWidth, ScreenHeight )
+ 		m_pCampaignButton[i]->setVisible( false );
+ 		m_pCampaignButton[i]->setText( "N/A" );
+ 		m_pCampaignButton[i]->setContentAlignment( Label::a_center );
++		m_pCampaignButton[i]->setFont( pSchemes->getFont( pSchemes->getSchemeHandle( "Default Text" )));
+ 	}
+ 
+ 	m_pAuthorLabel = new Label( " ", 0, 0, ScreenWidth, 64 );
+@@ -233,6 +234,7 @@ CGameMenu::CGameMenu() : Panel( 0, 0, ScreenWidth, ScreenHeight )
+ 
+ 	m_pCancelButton = new ColorButton( "Cancel", 0, ScreenHeight / 2 + 262, iCancelWide, 32, false, true );
+ 	m_pCancelButton->setParent( this );
++	m_pCancelButton->setFont( pSchemes->getFont( pSchemes->getSchemeHandle( "Default Text" )));
+ 	m_pCancelButton->addActionSignal( new CGameMenuHandler_Command( this, 11 ) );
+ 	m_pCancelButton->setVisible( false );
+ 	m_pCancelButton->setContentAlignment( Label::a_center );
+diff --git a/cl_dll/hudcontrol.cpp b/cl_dll/hudcontrol.cpp
+index 322d244..6b0ec3e 100644
+--- a/cl_dll/hudcontrol.cpp
++++ b/cl_dll/hudcontrol.cpp
+@@ -1791,13 +1791,7 @@ void CHUDControl::paint()
+ 
+ 		drawSetTextFont( m_pCreditsFont );
+ 		drawSetTextColor( 255, 255, 255, a );
+-		m_pCreditsFont->getTextSize( "Ported By SiemON", w, h );
+-		x = ScreenWidth / 2 - w / 2;
+-		y = ScreenHeight / 2 - h / 2;
+-		if ( m_szChapter[0] )
+-			y += 64;
+-		drawSetTextPos( x, y );
+-		drawPrintText( "Ported By SiemON", 16 );
++		(void)w; (void)h;
+ 	}
+ 
+ 	RenderMessages();
+diff --git a/cl_dll/saveload.cpp b/cl_dll/saveload.cpp
+index 4db705f..0ed3402 100644
+--- a/cl_dll/saveload.cpp
++++ b/cl_dll/saveload.cpp
+@@ -74,6 +74,24 @@ CSaveLoad::CSaveLoad() : Panel( 0, 0, ScreenWidth, ScreenHeight )
+ 	m_pSlot5Label->setBgColor( 0, 0, 0, 1 );
+ 	m_pSlot5Label->setFgColor( 255, 255, 255, 1 );
+ 
++	// use the game's bitmap font instead of the default system font (no GDI on macOS)
++	if( gViewPort )
++	{
++		CSchemeManager *pSchemes = gViewPort->GetSchemeManager();
++		if( pSchemes )
++		{
++			Font *pFont = pSchemes->getFont( pSchemes->getSchemeHandle( "Default Text" ) );
++			if( pFont )
++			{
++				m_pSlot1Label->setFont( pFont );
++				m_pSlot2Label->setFont( pFont );
++				m_pSlot3Label->setFont( pFont );
++				m_pSlot4Label->setFont( pFont );
++				m_pSlot5Label->setFont( pFont );
++			}
++		}
++	}
++
+ 	m_pSlot1Button = new ColorButton( "", 93, 154, 455, 29, false, false );
+ 	m_pSlot1Button->setParent( m_pBackground );
+ 	m_pSlot1Button->addActionSignal( new CSaveLoadHandler_Command( this, 2 ) );
+diff --git a/dlls/client.cpp b/dlls/client.cpp
+index d00d42b..3356996 100644
+--- a/dlls/client.cpp
++++ b/dlls/client.cpp
+@@ -978,6 +978,45 @@ void ClientCommand( edict_t *pEntity )
+ 
+ 	entvars_t *pev = &pEntity->v;
+ 
++	// --- zm patch: noclip & weapon handout ---
++	if( FStrEq( pcmd, "noclip" ))
++	{
++		CBasePlayer *pl = GetClassPtr( (CBasePlayer *)pev );
++		if( pl->pev->movetype == MOVETYPE_NOCLIP )
++		{
++			pl->pev->movetype = MOVETYPE_WALK;
++			pl->pev->solid = SOLID_SLIDEBOX;
++			pl->pev->flags &= ~FL_ONGROUND;
++		}
++		else
++		{
++			pl->pev->movetype = MOVETYPE_NOCLIP;
++			pl->pev->solid = SOLID_NOT;
++		}
++		pl->pev->velocity = g_vecZero;
++		ClientPrint( pl->pev, HUD_PRINTCENTER, pl->pev->movetype == MOVETYPE_NOCLIP ? "NOCLIP ON" : "NOCLIP OFF" );
++		return;
++	}
++
++	if( FStrEq( pcmd, "zm_weapons" ))
++	{
++		CBasePlayer *pl = GetClassPtr( (CBasePlayer *)pev );
++		const char *names[] = {
++			"weapon_glock", "weapon_9mmhandgun", "weapon_shotgun", "weapon_ak74",
++			"weapon_rpk", "weapon_groza", "weapon_aps", "weapon_val", "weapon_rpg",
++			"weapon_handgrenade", NULL
++		};
++		for( int i = 0; names[i]; i++ )
++			pl->GiveNamedItem( names[i], false, true );
++		{
++			char *ammo[] = { "9mm", "357", "buckshot", "bolts", "rockets", "uranium", "grenade", "44", "762", "545", NULL };
++			for( int i = 0; ammo[i]; i++ )
++				pl->GiveAmmo( 999, ammo[i], 999, false );
++		}
++		ClientPrint( pl->pev, HUD_PRINTCENTER, "WEAPONS GIVEN" );
++		return;
++	}
++
+ 	if ( GetClassPtr((CBasePlayer *)pev)->m_bInPhoneCall )
+ 		return;
+ 
+diff --git a/dlls/player.cpp b/dlls/player.cpp
+index 14cb100..07f653d 100644
+--- a/dlls/player.cpp
++++ b/dlls/player.cpp
+@@ -3776,6 +3776,24 @@ void CBasePlayer::UpdateStatusBar()
+ 
+ void CBasePlayer::PreThink(void)
+ {
++	// zm patch: server-side noclip driven by engine cvar zm_fly
++	{
++		float zmfly = CVAR_GET_FLOAT( "zm_fly" );
++		if( zmfly > 0.5f )
++		{
++			if( pev->movetype != MOVETYPE_NOCLIP )
++			{
++				pev->movetype = MOVETYPE_NOCLIP;
++				pev->solid = SOLID_NOT;
++			}
++			pev->flags &= ~FL_ONGROUND;
++		}
++		else if( pev->movetype == MOVETYPE_NOCLIP )
++		{
++			pev->movetype = MOVETYPE_WALK;
++			pev->solid = SOLID_SLIDEBOX;
++		}
++	}
+ 	if ( m_bHoldingBreath )
+ 	{
+ 		if ( m_pActiveItem && FClassnameIs( m_pActiveItem->edict(), "weapon_rifle" ) )
+diff --git a/freevgui b/freevgui
+--- a/freevgui
++++ b/freevgui
+@@ -1 +1 @@
+-Subproject commit 8e34cac58493243d3a625db3300281140b79a056
++Subproject commit 8e34cac58493243d3a625db3300281140b79a056-dirty
+diff --git a/game_shared/vgui_checkbutton2.cpp b/game_shared/vgui_checkbutton2.cpp
+index 34ae126..b96b915 100644
+--- a/game_shared/vgui_checkbutton2.cpp
++++ b/game_shared/vgui_checkbutton2.cpp
+@@ -90,6 +90,16 @@ bool CCheckButton2::GetCheckboxLeft()
+ 	return m_bCheckboxLeft;
+ }
+ 
++void CCheckButton2::SetFont( vgui::Font *pFont )
++{
++	if( pFont )
++	{
++		m_Label.setFont( pFont );
++		m_Label.setText( m_szText ); // recompute label size with the new font
++		SetupControls();
++	}
++}
++
+ void CCheckButton2::SetText( char const *pText, ... )
+ {
+ 	char str[512];
+@@ -100,6 +110,8 @@ void CCheckButton2::SetText( char const *pText, ... )
+ 	va_end( marker );
+ 	str[sizeof( str ) - 1] = 0;
+ 
++	strncpy( m_szText, str, sizeof( m_szText ) - 1 );
++	m_szText[sizeof( m_szText ) - 1] = 0;
+ 	m_Label.setText( str );
+ 	SetupControls();
+ }
+diff --git a/game_shared/vgui_checkbutton2.h b/game_shared/vgui_checkbutton2.h
+index 79fd025..9fe562b 100644
+--- a/game_shared/vgui_checkbutton2.h
++++ b/game_shared/vgui_checkbutton2.h
+@@ -45,6 +45,7 @@ public:
+ 
+ 	// Set the label text.
+ 	void		SetText( char const *pText, ... );
++	void		SetFont( vgui::Font *pFont );
+ 	void		SetTextColor( int r, int g, int b, int a );
+ 
+ 	// You can register for change notification here.
+@@ -75,6 +76,7 @@ public:
+ 	bool		m_bOwnImages;
+ 
+ 	bool		m_bChecked;
++	char		m_szText[512];
+ };
+ }
+ #endif // VGUI_CHECKBUTTON2_H

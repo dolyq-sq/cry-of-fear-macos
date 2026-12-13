@@ -1,0 +1,8 @@
+#!/bin/bash
+# cofcon — interactive Cry of Fear console inside a terminal
+echo "CoF console. Type commands, 'exit' or Ctrl+D to quit."
+while IFS= read -r -e -p "cof> " line; do
+  [ -z "$line" ] && continue
+  case "$line" in exit|quit|:q) break ;; esac
+  printf '%s\n' "$line" > /tmp/xash_cmd
+done
